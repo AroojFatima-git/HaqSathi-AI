@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from api.agents.llm_client import generate_text
 from api.schemas import ChatTurn, PreferredLanguage, SchemeMatch, UserProfile
@@ -20,23 +21,26 @@ _LANGUAGE_INSTRUCTIONS = {
 
 _SECTION_LABELS = {
     "en": (
-        "Summary",
         "Best matching schemes",
         "Criteria to verify",
         "Recommended next steps",
     ),
     "roman_urdu": (
-        "Khulasa",
         "Munasib schemes",
         "Tasdeeq karne ke mayar",
         "Agla behtareen qadam",
     ),
     "ur": (
-        "خلاصہ",
         "موزوں اسکیمیں",
         "تصدیق کے لیے معیار",
         "اگلے تجویز کردہ اقدامات",
     ),
+}
+
+_SUMMARY_HEADINGS = {
+    "en": "Summary",
+    "roman_urdu": "Khulasa",
+    "ur": "خلاصہ",
 }
 
 
@@ -46,12 +50,42 @@ def _profile_context(profile: UserProfile) -> dict[str, object]:
 
 def _format_reply(
     preferred_language: PreferredLanguage,
-    sections: tuple[str, str, str, str],
+    opening: str,
+    sections: tuple[str, str, str],
 ) -> str:
     labels = _SECTION_LABELS[preferred_language]
     return "\n\n".join(
-        f"{label}\n{content}" for label, content in zip(labels, sections)
+        [opening, *(f"{label}\n{content}" for label, content in zip(labels, sections))]
     )
+
+
+def _remove_summary_heading(
+    reply: str,
+    preferred_language: PreferredLanguage,
+) -> str:
+    lines = reply.strip().splitlines()
+    heading = _SUMMARY_HEADINGS[preferred_language]
+    if (
+        lines
+        and lines[0].strip().strip("*_`").rstrip(":：").casefold()
+        == heading.casefold()
+    ):
+        return "\n".join(lines[1:]).lstrip()
+    return reply.strip()
+
+
+def _append_deadline_reminder(
+    reply: str,
+    preferred_language: PreferredLanguage,
+) -> str:
+    reminder = DEADLINE_REMINDERS[preferred_language]
+    reply_without_duplicates = re.sub(
+        re.escape(reminder),
+        "",
+        reply,
+        flags=re.IGNORECASE,
+    ).rstrip()
+    return f"{reply_without_duplicates}\n\n{reminder}".lstrip()
 
 
 def _rule_based_reply(
@@ -95,7 +129,6 @@ def _rule_based_reply(
             next_steps += f"\nOfficial portal: {best.scheme.official_url}"
         elif best:
             next_steps += "\nNo official portal URL is listed in the scheme data."
-        next_steps += f"\n{DEADLINE_REMINDERS[preferred_language]}"
     elif preferred_language == "ur":
         if qualifying:
             summary = (
@@ -130,7 +163,6 @@ def _rule_based_reply(
             next_steps += f"\nسرکاری پورٹل: {best.scheme.official_url}"
         elif best:
             next_steps += "\nاسکیم کے ڈیٹا میں سرکاری پورٹل کا لنک موجود نہیں۔"
-        next_steps += f"\n{DEADLINE_REMINDERS[preferred_language]}"
     else:
         if qualifying:
             summary = (
@@ -165,11 +197,11 @@ def _rule_based_reply(
             next_steps += f"\nOfficial portal: {best.scheme.official_url}"
         elif best:
             next_steps += "\nScheme data mein official portal ka link maujood nahi."
-        next_steps += f"\n{DEADLINE_REMINDERS[preferred_language]}"
 
     return _format_reply(
         preferred_language,
-        (summary, scheme_summary, criteria, next_steps),
+        summary,
+        (scheme_summary, criteria, next_steps),
     )
 
 
@@ -207,7 +239,6 @@ def answer_chat(
         {"role": turn.role, "content": turn.content}
         for turn in (conversation_history or [])[-8:]
     ]
-    labels = _SECTION_LABELS[preferred_language]
     system_instruction = (
         "You are HaqSathi AI, a professional guide to Pakistani public schemes. "
         f"{_LANGUAGE_INSTRUCTIONS[preferred_language]} "
@@ -219,10 +250,10 @@ def answer_chat(
         "Correct earlier assistant errors when needed. Never invent eligibility rules, "
         "deadlines, documents, application steps, or official links. Clearly distinguish "
         "failed and unprovided criteria from confirmed rules. Limit the response to about "
-        "250 words. Return plain text with exactly these four section labels, in order, "
-        "using the labels exactly as written. Use concise bullets where useful; do not "
-        "use markdown tables or add other sections.\n"
-        + "\n".join(labels)
+        "250 words. Answer directly and conversationally; do not use a fixed template "
+        "or begin with a Summary, Khulasa, or خلاصہ heading. Use concise bullets or "
+        "short headings only when they improve clarity. Do not add a separate deadline "
+        "reminder; the application appends one."
     )
     prompt = (
         "Use this current context to answer the user's message:\n"
@@ -237,19 +268,11 @@ def answer_chat(
         )
     )
     fallback = _rule_based_reply(matches, preferred_language)
-    reply = generate_text(prompt, fallback, system_instruction).strip()
-    section_positions = [
-        reply.casefold().find(label.casefold())
-        for label in _SECTION_LABELS[preferred_language]
-    ]
-    if (
-        not reply
-        or any(position < 0 for position in section_positions)
-        or section_positions != sorted(section_positions)
-    ):
+    reply = _remove_summary_heading(
+        generate_text(prompt, fallback, system_instruction),
+        preferred_language,
+    )
+    if not reply:
         reply = fallback
 
-    reminder = DEADLINE_REMINDERS[preferred_language]
-    if reminder.casefold() not in reply.casefold():
-        reply = f"{reply.rstrip()}\n{reminder}"
-    return reply
+    return _append_deadline_reminder(reply, preferred_language)

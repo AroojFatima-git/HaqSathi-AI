@@ -392,7 +392,7 @@ class AgentTests(unittest.TestCase):
                 if language == "en":
                     self.assertIn("strongest preliminary match", reply)
                 elif language == "ur":
-                    self.assertIn("خلاصہ", reply)
+                    self.assertIn("آپ کی فراہم کردہ پروفائل", reply)
 
     def test_chat_fallback_uses_professional_sections_in_all_languages(self):
         matches = match_schemes(
@@ -416,12 +416,14 @@ class AgentTests(unittest.TestCase):
                 for label in labels:
                     self.assertIn(label, reply)
 
-    def test_chat_rejects_unformatted_model_output_for_grounded_fallback(self):
+    def test_chat_keeps_direct_answers_without_summary_heading(self):
         matches = match_schemes(
             UserProfile(province="Punjab"),
             [Scheme(id="one", name="One", province="Punjab")],
         )
-        with patch.object(guidance_agent, "generate_text", return_value="Unformatted response"):
+        reminder = guidance_agent.DEADLINE_REMINDERS["en"]
+        model_reply = f"Summary\nHere is a direct answer.\n{reminder}\n{reminder}"
+        with patch.object(guidance_agent, "generate_text", return_value=model_reply):
             reply = guidance_agent.answer_chat(
                 "What next?",
                 UserProfile(province="Punjab"),
@@ -429,8 +431,9 @@ class AgentTests(unittest.TestCase):
                 "en",
             )
 
-        self.assertIn("Recommended next steps", reply)
-        self.assertIn(guidance_agent.DEADLINE_REMINDERS["en"], reply)
+        self.assertTrue(reply.startswith("Here is a direct answer."))
+        self.assertNotIn("Summary\n", reply)
+        self.assertEqual(reply.count(reminder), 1)
 
     def test_chat_always_includes_official_deadline_reminder(self):
         matches = match_schemes(UserProfile(province="Punjab"), [
@@ -440,6 +443,7 @@ class AgentTests(unittest.TestCase):
             reply = guidance_agent.answer_chat("What next?", UserProfile(province="Punjab"), matches)
 
         self.assertIn(guidance_agent.DEADLINE_REMINDER, reply)
+        self.assertEqual(reply.count(guidance_agent.DEADLINE_REMINDER), 1)
 
     def test_csv_is_used_when_supabase_credentials_are_missing(self):
         with patch.dict(os.environ, {"SUPABASE_URL": "", "SUPABASE_KEY": "", "VERCEL": ""}):
