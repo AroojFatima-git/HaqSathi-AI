@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  background: #f4f8f5;
+  color: #173525;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.hero-orb {
+  position: absolute;
+  border: 1px solid rgb(255 255 255 / 8%);
+  border-radius: 9999px;
+  pointer-events: none;
+}
+
+.hero-orb-one {
+  top: -210px;
+  right: -120px;
+  width: 540px;
+  height: 540px;
+  box-shadow:
+    0 0 0 44px rgb(255 255 255 / 2%),
+    0 0 0 95px rgb(255 255 255 / 2%);
+}
+
+.hero-orb-two {
+  right: 28%;
+  bottom: -180px;
+  width: 300px;
+  height: 300px;
+  border-color: rgb(242 183 5 / 12%);
+}
+
+.form-input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #dfe9e2;
+  border-radius: 0.75rem;
+  background: #fff;
+  padding: 0.65rem 0.85rem;
+  color: #23412e;
+  font-size: 0.875rem;
+  outline: none;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.form-input::placeholder {
+  color: #9aa89e;
+}
+
+.form-input:focus {
+  border-color: #78a98a;
+  box-shadow: 0 0 0 3px rgb(11 110 63 / 10%);
+}
+
+@media print {
+  body {
+    background: white !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #document-checklist,
+  #document-checklist * {
+    visibility: visible !important;
+  }
+
+  #document-checklist {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    border: 0 !important;
+    padding: 1.5rem !important;
+    box-shadow: none !important;
+  }
+
+  #document-checklist .no-print {
+    display: none !important;
+  }
+}

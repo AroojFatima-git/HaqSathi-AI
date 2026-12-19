@@ -1,0 +1,1 @@
+"""HaqSathi AI FastAPI backend."""

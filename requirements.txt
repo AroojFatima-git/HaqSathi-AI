@@ -1,0 +1,6 @@
+fastapi
+google-genai
+groq
+supabase
+pydantic
+python-dotenv
