@@ -9,6 +9,8 @@ from api.agents import document_agent, guidance_agent
 from api.agents.eligibility_agent import match_schemes, score_scheme
 from api.agents.llm_client import generate_text
 from api.agents.profile_agent import build_profile
+from api.analyze import app as vercel_analyze_app
+from api.chat import app as vercel_chat_app
 from api.index import app
 from api.schemas import AnalyzeRequest, ChatRequest, ChatTurn, Scheme, SchemeMatch, UserProfile
 from api.schemes import SchemeSourceError, load_schemes
@@ -344,6 +346,23 @@ class AgentTests(unittest.TestCase):
             answer_chat.call_args.args[4],
             [ChatTurn(role="user", content="میں پنجاب میں رہتا ہوں")],
         )
+
+    def test_vercel_function_entrypoints_handle_prefixed_and_function_paths(self):
+        with (
+            patch("api.index.load_schemes", return_value=([], "csv")),
+            patch("api.index.match_schemes", return_value=[]),
+            patch("api.index.collect_documents", return_value=[]),
+            patch("api.index.answer_chat", return_value="ok"),
+            TestClient(vercel_analyze_app) as analyze_client,
+            TestClient(vercel_chat_app) as chat_client,
+        ):
+            for path in ("/", "/api/analyze"):
+                response = analyze_client.post(path, json={"profile": {}})
+                self.assertEqual(response.status_code, 200, response.text)
+
+            for path in ("/", "/api/chat"):
+                response = chat_client.post(path, json={"message": "Test"})
+                self.assertEqual(response.status_code, 200, response.text)
 
     def test_guidance_fallback_uses_selected_language_and_deadline_reminder(self):
         profile = UserProfile(province="Punjab")

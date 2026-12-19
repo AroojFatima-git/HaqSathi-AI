@@ -396,6 +396,12 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    throw new Error(
+      `${url} returned HTTP ${response.status} instead of JSON. Check the deployed API route.`,
+    );
+  }
   const result = await response.json();
   if (!response.ok) {
     const detail =

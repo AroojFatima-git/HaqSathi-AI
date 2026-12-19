@@ -9,12 +9,16 @@ never silently returns demo matches.
 
 ## Architecture
 
-The backend is exported as `app` from `api/index.py` and exposes:
+The FastAPI backend is exported as `app` from `api/index.py` and exposes:
 
 - `POST /api/analyze` — builds a validated profile, scores each scheme against
   only its recorded criteria, and returns document tips.
 - `POST /api/chat` — answers with the user's profile, server-computed matches,
   and unmet or unverified criteria as context.
+
+Vercel maps Python files in the root `api/` directory to individual routes, so
+`api/analyze.py` and `api/chat.py` expose these endpoints in production and
+delegate to the shared FastAPI handlers in `api/index.py`.
 
 The specialist agents under `api/agents/` are:
 
@@ -370,4 +374,5 @@ python -m unittest discover -s tests -v
    Python function returns an error.
 
 Keep the project’s Vercel framework preset as **Next.js** so the frontend is
-built by Next.js while the root `api/index.py` remains the Python API entrypoint.
+built by Next.js while the Python function entrypoints in the root `api/`
+directory serve the backend routes.
